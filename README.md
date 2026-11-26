@@ -36,3 +36,40 @@ python3 outreach.py 13 20 send              # send now, random 40-120 s pause be
 - **Sender empty**: becomes you. **Sender is someone else**: skipped. **Already emailed**: skipped.
 - Rows with no email are listed at the end with website and phone: find the contact yourself.
 - After `send`, Status changes to `Email sent` by itself. After `draft`, set Status yourself once you send the drafts from Zoho.
+
+## Claude Code skill: /outreach
+
+One command for the whole outreach of a range of rows: missing emails, emails, LinkedIn, sheet update, report.
+
+### Before the first run
+
+- Claude Code with a Pro, Max, Team or Enterprise plan, signed in with `/login`.
+- The Claude in Chrome extension, installed only in the Chrome profile where you are logged in to LinkedIn and to Google (with access to the sheet), and signed in to the same claude.ai account as Claude Code.
+- The setup above is done: `config.json` filled, `auth` run once.
+
+### Run
+
+```
+cd Sender-
+claude --chrome
+/outreach 15 20
+```
+
+### What it does
+
+1. **Missing emails**: for your rows without an email, it looks on the company's own website (home, contact, mentions légales) and writes the address into Generic email. At most about 3 minutes per company, then it skips. It never guesses an address.
+2. **Emails**: runs `python3 outreach.py <first> <last> send` in the background.
+3. **LinkedIn**, while the emails go out:
+   - messages people who accepted an earlier connection request;
+   - messages the company page if it has a Message button;
+   - sends a connection request with the LinkedIn note to the owner or director (at most 2 per company);
+   - skips the row if it cannot find the company or the person.
+4. **Sheet**: after the emails, sets Status (Email sent, LinkedIn sent, Both sent), Company LinkedIn (found), and LinkedIn contact (who was invited; the next run uses it for follow-ups).
+5. **Report**: one table, one line per row, plus the follow-ups and the cells it changed.
+
+### Limits
+
+- At most 20 rows per run and 10 connection requests per run.
+- It stops LinkedIn at once on any warning (weekly limit, unusual activity, verification).
+- It never touches rows taken by someone else in Sender.
+- On a login page or a captcha it asks you to handle it.
