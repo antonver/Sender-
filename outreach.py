@@ -23,6 +23,7 @@ WEBSITE = "Website"
 PHONE = "Phone"
 SUBJECT = "Email subject (FR)"
 BODY = "Email body (FR, ready to paste)"
+TEMPLATE = "Email body template"
 ALREADY_EMAILED = {"email sent", "both sent", "replied", "not interested"}
 EMAIL_PATTERN = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 
@@ -49,11 +50,15 @@ def request_json(url, payload=None, form=None, token=None):
     request = urllib.request.Request(url, data=data, headers=headers)
     try:
         with urllib.request.urlopen(request, timeout=30) as response:
-            return json.loads(response.read().decode("utf-8"))
+            text = response.read().decode("utf-8")
     except urllib.error.HTTPError as error:
         raise RuntimeError(f"HTTP {error.code} from {url}: {error.read().decode('utf-8', 'replace')}")
     except urllib.error.URLError as error:
         raise RuntimeError(f"Cannot reach {url}: {error.reason}")
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        raise RuntimeError(f"Unexpected answer from {url}: {text[:300]}")
 
 
 def load_rows(csv_url):
@@ -87,18 +92,17 @@ def pick_rows(rows, first, last, name):
         company = row[COMPANY]
         owner = row[SENDER].strip()
         found = EMAIL_PATTERN.search(row[EMAIL])
-        if owner.lower() != name.lower():
-            reason = "no owner yet, put your name in Sender first" if not owner else f"taken by {owner}"
-            skipped.append((number, company, reason))
+        if owner and owner.lower() != name.lower():
+            skipped.append((number, company, f"taken by {owner}: only {owner} contacts this company. If you agreed to swap, change Sender in the sheet first"))
         elif row[STATUS].strip().lower() in ALREADY_EMAILED:
             skipped.append((number, company, f"status is already '{row[STATUS]}'"))
         elif not found:
             contacts = ", ".join(filter(None, [row.get(WEBSITE, ""), row.get(PHONE, "")])) or "nothing in the sheet"
             no_email.append((number, company, contacts))
-        elif not row[SUBJECT].strip() or not row[BODY].strip():
-            skipped.append((number, company, "subject or message is empty"))
+        elif not row[SUBJECT].strip() or not (row[BODY].strip() or row.get(TEMPLATE, "").strip()):
+            skipped.append((number, company, "subject or message is empty in the sheet"))
         else:
-            ready.append((number, company, found.group(0), row[SUBJECT].strip(), row[BODY].strip()))
+            ready.append((number, company, found.group(0), row))
     return ready, skipped, no_email
 
 
@@ -135,71 +139,103 @@ def send_emails(arguments):
     failed = []
 
     if arguments.dry_run:
-        for number, company, address, subject, _ in ready:
-            print(f"  row {number}  {company}  ->  {address}  [{subject}]  (dry run, nothing done)")
-    elif ready:
-        if not config.get("refresh_token"):
-            raise RuntimeError("No refresh token yet: run  python3 outreach.py auth <code>")
+        for number, company, address, row in ready:
+            owner_note = "" if row[SENDER].strip() else ", Sender would be set to you"
+            print(f"  row {number}  {company}  ->  {address}  [{row[SUBJECT].strip()}]  (dry run{owner_note})")
+    elif ready or no_email:
+        if not config.get("sheet_script_url") or not config.get("sheet_secret"):
+            raise RuntimeError("Fill sheet_script_url and sheet_secret in config.json (ask Anton): the script needs them to write Sender and Status.")
         domain = config["zoho_domain"]
-        answer = request_json(
-            f"https://accounts.{domain}/oauth/v2/token",
-            form={
-                "grant_type": "refresh_token",
-                "client_id": config["client_id"],
-                "client_secret": config["client_secret"],
-                "refresh_token": config["refresh_token"],
-            },
-        )
-        if "access_token" not in answer:
-            raise RuntimeError(f"Zoho refused the refresh token: {answer}")
-        token = answer["access_token"]
-        account = request_json(f"https://mail.{domain}/api/accounts", token=token)["data"][0]
-        low, high = PAUSE_SECONDS
-        if sending:
-            print(f"Sending {len(ready)} emails from {account['primaryEmailAddress']}, random pause of {low}-{high} s between them. Ctrl+C stops.")
-        else:
-            print(f"Creating {len(ready)} drafts in {account['primaryEmailAddress']}")
-        try:
-            for index, (number, company, address, subject, body) in enumerate(ready):
-                if index and sending:
-                    pause = random.randint(low, high)
-                    print(f"  waiting {pause} s")
-                    time.sleep(pause)
-                try:
-                    result = request_json(
-                        f"https://mail.{domain}/api/accounts/{account['accountId']}/messages",
-                        payload={
-                            "fromAddress": account["primaryEmailAddress"],
-                            "toAddress": address,
-                            "subject": subject,
-                            "content": body,
-                            "mailFormat": "plaintext",
-                            **({} if sending else {"mode": "draft"}),
-                        },
-                        token=token,
-                    )
-                except RuntimeError as error:
-                    failed.append((number, company, str(error)))
-                    print(f"  row {number}  {company}: FAILED")
-                    continue
-                status = result.get("status", {})
-                if status.get("code") == 200:
-                    sent.append((number, company, address))
+        token = None
+        if ready:
+            if not config.get("refresh_token"):
+                raise RuntimeError("No refresh token yet: run  python3 outreach.py auth <code>")
+            answer = request_json(
+                f"https://accounts.{domain}/oauth/v2/token",
+                form={
+                    "grant_type": "refresh_token",
+                    "client_id": config["client_id"],
+                    "client_secret": config["client_secret"],
+                    "refresh_token": config["refresh_token"],
+                },
+            )
+            if "access_token" not in answer:
+                raise RuntimeError(f"Zoho refused the refresh token: {answer}")
+            token = answer["access_token"]
+
+        owners = {}
+        for number, company in [(item[0], item[1]) for item in ready + no_email]:
+            answer = request_json(
+                config["sheet_script_url"],
+                payload={"secret": config["sheet_secret"], "action": "claim", "row": number, "company": company, "name": config["name"]},
+            )
+            if answer.get("ok"):
+                owners[number] = answer["owner"]
+            else:
+                skipped.append((number, company, answer.get("error", str(answer))))
+        ready = [item for item in ready if item[0] in owners]
+        no_email = [item for item in no_email if item[0] in owners]
+
+        if ready:
+            account = request_json(f"https://mail.{domain}/api/accounts", token=token)["data"][0]
+            low, high = PAUSE_SECONDS
+            if sending:
+                print(f"Sending {len(ready)} emails from {account['primaryEmailAddress']}, random pause of {low}-{high} s between them. Ctrl+C stops.")
+            else:
+                print(f"Creating {len(ready)} drafts in {account['primaryEmailAddress']}")
+            try:
+                for index, (number, company, address, row) in enumerate(ready):
+                    if index and sending:
+                        pause = random.randint(low, high)
+                        print(f"  waiting {pause} s")
+                        time.sleep(pause)
+                    template = row.get(TEMPLATE, "")
+                    body = template.replace("{SENDER}", owners[number]) if "{SENDER}" in template else row[BODY]
+                    try:
+                        result = request_json(
+                            f"https://mail.{domain}/api/accounts/{account['accountId']}/messages",
+                            payload={
+                                "fromAddress": account["primaryEmailAddress"],
+                                "toAddress": address,
+                                "subject": row[SUBJECT].strip(),
+                                "content": body.strip(),
+                                "mailFormat": "plaintext",
+                                **({} if sending else {"mode": "draft"}),
+                            },
+                            token=token,
+                        )
+                    except RuntimeError as error:
+                        failed.append((number, company, str(error)))
+                        print(f"  row {number}  {company}: FAILED")
+                        continue
+                    status = result.get("status", {})
+                    if status.get("code") != 200:
+                        failed.append((number, company, str(status)))
+                        print(f"  row {number}  {company}: FAILED")
+                        continue
+                    note = "Sender is you, send the draft from Zoho, then set Status"
+                    if sending:
+                        try:
+                            marked = request_json(
+                                config["sheet_script_url"],
+                                payload={"secret": config["sheet_secret"], "action": "mark_sent", "row": number, "company": company, "name": config["name"]},
+                            )
+                        except RuntimeError as error:
+                            marked = {"ok": False, "error": str(error)}
+                        if marked.get("ok"):
+                            note = f"Status set to '{marked['status']}'"
+                        else:
+                            note = f"Status NOT updated ({marked.get('error', marked)}), set it by hand"
+                    sent.append((number, company, address, note))
                     print(f"  row {number}  {company}  ->  {address}: {label}")
-                else:
-                    failed.append((number, company, str(status)))
-                    print(f"  row {number}  {company}: FAILED")
-        except KeyboardInterrupt:
-            print(f"\nStopped. Rows not listed as {label} below were not touched.")
+            except KeyboardInterrupt:
+                print(f"\nStopped. Rows not listed as {label} below were not emailed.")
 
     print()
     if sent:
-        if sending:
-            print("Sent (set Status to 'Email sent' in the sheet):")
-        else:
-            print("Drafted (send them from Zoho, then set Status in the sheet):")
-        for number, company, address in sent:
-            print(f"  row {number}  {company}  ->  {address}")
+        print("Sent:" if sending else "Drafted:")
+        for number, company, address, note in sent:
+            print(f"  row {number}  {company}  ->  {address}  ({note})")
     if failed:
         print("Failed:")
         for number, company, reason in failed:
@@ -209,7 +245,8 @@ def send_emails(arguments):
         for number, company, reason in skipped:
             print(f"  row {number}  {company}: {reason}")
     if no_email:
-        print("No email in the sheet, find it yourself:")
+        heading = "No email in the sheet, find it yourself"
+        print(f"{heading} (dry run, Sender unchanged):" if arguments.dry_run else f"{heading} (Sender is you now):")
         for number, company, contacts in no_email:
             print(f"  row {number}  {company}  ({contacts})")
     print(f"Done: {len(sent)} {label}, {len(failed)} failed, {len(skipped)} skipped, {len(no_email)} without email.")
@@ -225,7 +262,7 @@ def main():
         parser.add_argument("first", type=int, help="First sheet row, as numbered in Google Sheets")
         parser.add_argument("last", type=int, help="Last sheet row, included")
         parser.add_argument("mode", choices=["send", "draft"], help="send: send now with random pauses; draft: save to Zoho Drafts")
-        parser.add_argument("--dry-run", action="store_true", help="Show what would happen without calling Zoho")
+        parser.add_argument("--dry-run", action="store_true", help="Show what would happen without calling Zoho or changing the sheet")
         command, arguments = send_emails, parser.parse_args()
     try:
         command(arguments)

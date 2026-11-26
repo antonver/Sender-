@@ -1,6 +1,8 @@
 {
   "name": "YOUR_NAME",
   "sheet_csv_url": "ask Anton for the CSV link of the outreach sheet",
+  "sheet_script_url": "ask Anton for the sheet script URL",
+  "sheet_secret": "ask Anton for the sheet secret",
   "zoho_domain": "zoho.eu",
   "client_id": "",
   "client_secret": "",
