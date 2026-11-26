@@ -19,7 +19,7 @@ The report at the end lists what was sent, what failed, rows skipped with the re
 
 Needs Python 3.9 or newer. No packages to install. Our Zoho accounts are in the EU data center, so everything below uses `zoho.eu`.
 
-1. Copy `config.example.json` to `config.json`. Replace `Miguel` with your name exactly as you write it in the Sender column. Put the CSV link of the sheet that Anton gives you in `sheet_csv_url` (never commit it: anyone with the link can read the sheet). Keep `"zoho_domain": "zoho.eu"`.
+1. Copy `config.example.json` to `config.json`. In `senders`, **replace `YOUR_NAME` with your name**, exactly as you write it in the Sender column: `Anton`, `Bogdan`, `Miguel`, `Nguyen` or `Nikita`. Use the same name in every command (`python3 outreach.py auth Bogdan <code>`, `python3 outreach.py 13 20 Bogdan draft`). Put the CSV link of the sheet that Anton gives you in `sheet_csv_url` (never commit it: anyone with the link can read the sheet). Keep `"zoho_domain": "zoho.eu"`.
 2. Open https://api-console.zoho.eu, logged in with **your own** Swiftwater Zoho account: the mailbox you will send from.
 3. On **Choose a Client Type**, click **CREATE NOW** under **Self Client**, then **OK**. If you already have clients there, click **Add Client** first.
 4. Tab **Client Secret**: copy **Client ID** and **Client Secret** into `config.json`, under your name.
@@ -36,6 +36,7 @@ Needs Python 3.9 or newer. No packages to install. Our Zoho accounts are in the 
 ## Problems
 
 - `CERTIFICATE_VERIFY_FAILED` on macOS: run `/Applications/Python 3.x/Install Certificates.command` once.
+- `No 'Bogdan' in senders of config.json`: the name in `config.json` is still `YOUR_NAME` or spelled differently from the command (step 1).
 - `Zoho refused the code`: the code expired, generate a new one (step 5).
 - `HTTP 401` or `invalid_client`: Client ID or Secret is wrong in `config.json`, or you created the Self Client with another Zoho account.
 - `The sheet has no column(s)`: someone renamed a column in the sheet. The script needs: Company, Sender, Status, Generic email, Email subject (FR), Email body (FR, ready to paste).
