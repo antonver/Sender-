@@ -1,3 +1,4 @@
+/** @OnlyCurrentDoc */
 const SHEET_NAME = 'Outreach';
 const SECRET = 'PUT_A_LONG_RANDOM_SECRET_HERE';
 
