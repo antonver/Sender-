@@ -1,11 +1,8 @@
 {
+  "name": "YOUR_NAME",
   "sheet_csv_url": "ask Anton for the CSV link of the outreach sheet",
   "zoho_domain": "zoho.eu",
-  "senders": {
-    "YOUR_NAME": {
-      "client_id": "",
-      "client_secret": "",
-      "refresh_token": ""
-    }
-  }
+  "client_id": "",
+  "client_secret": "",
+  "refresh_token": ""
 }

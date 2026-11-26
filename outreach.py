@@ -30,7 +30,10 @@ EMAIL_PATTERN = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 def load_config():
     if not CONFIG_PATH.exists():
         raise RuntimeError(f"Missing {CONFIG_PATH.name}: copy config.example.json to config.json and fill it in.")
-    return json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+    config = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+    if config.get("name", "YOUR_NAME") == "YOUR_NAME":
+        raise RuntimeError(f"Put your name in {CONFIG_PATH.name}, field \"name\", exactly as in the Sender column.")
+    return config
 
 
 def request_json(url, payload=None, form=None, token=None):
@@ -101,23 +104,20 @@ def pick_rows(rows, first, last, name):
 
 def authorize(arguments):
     config = load_config()
-    sender = config["senders"].get(arguments.name)
-    if sender is None:
-        raise RuntimeError(f"No '{arguments.name}' in senders of {CONFIG_PATH.name}")
     answer = request_json(
         f"https://accounts.{config['zoho_domain']}/oauth/v2/token",
         form={
             "grant_type": "authorization_code",
-            "client_id": sender["client_id"],
-            "client_secret": sender["client_secret"],
+            "client_id": config["client_id"],
+            "client_secret": config["client_secret"],
             "code": arguments.code,
         },
     )
     if "refresh_token" not in answer:
         raise RuntimeError(f"Zoho refused the code: {answer}. Generate a new one, it expires in a few minutes.")
-    sender["refresh_token"] = answer["refresh_token"]
+    config["refresh_token"] = answer["refresh_token"]
     CONFIG_PATH.write_text(json.dumps(config, indent=2, ensure_ascii=False), encoding="utf-8")
-    print(f"Saved the refresh token for {arguments.name}. You can send emails now.")
+    print(f"Saved the refresh token for {config['name']}. You can send emails now.")
 
 
 def send_emails(arguments):
@@ -128,7 +128,7 @@ def send_emails(arguments):
         raise RuntimeError(f"At most {MAX_ROWS} rows per run, you asked for {count}.")
     config = load_config()
     rows = load_rows(config["sheet_csv_url"])
-    ready, skipped, no_email = pick_rows(rows, arguments.first, arguments.last, arguments.name)
+    ready, skipped, no_email = pick_rows(rows, arguments.first, arguments.last, config["name"])
     sending = arguments.mode == "send"
     label = "sent" if sending else "drafted"
     sent = []
@@ -138,17 +138,16 @@ def send_emails(arguments):
         for number, company, address, subject, _ in ready:
             print(f"  row {number}  {company}  ->  {address}  [{subject}]  (dry run, nothing done)")
     elif ready:
-        sender = config["senders"].get(arguments.name)
-        if not sender or not sender.get("refresh_token"):
-            raise RuntimeError(f"No refresh token for '{arguments.name}': run  python3 outreach.py auth {arguments.name} <code>")
+        if not config.get("refresh_token"):
+            raise RuntimeError("No refresh token yet: run  python3 outreach.py auth <code>")
         domain = config["zoho_domain"]
         answer = request_json(
             f"https://accounts.{domain}/oauth/v2/token",
             form={
                 "grant_type": "refresh_token",
-                "client_id": sender["client_id"],
-                "client_secret": sender["client_secret"],
-                "refresh_token": sender["refresh_token"],
+                "client_id": config["client_id"],
+                "client_secret": config["client_secret"],
+                "refresh_token": config["refresh_token"],
             },
         )
         if "access_token" not in answer:
@@ -218,15 +217,13 @@ def send_emails(arguments):
 
 def main():
     if len(sys.argv) > 1 and sys.argv[1] == "auth":
-        parser = argparse.ArgumentParser(prog="outreach.py auth", description="Save a Zoho refresh token for one sender.")
-        parser.add_argument("name", help="Sender name as written in config.json, e.g. Miguel")
+        parser = argparse.ArgumentParser(prog="outreach.py auth", description="Save your Zoho refresh token in config.json.")
         parser.add_argument("code", help="Grant code generated in the Zoho API console (Self Client)")
         command, arguments = authorize, parser.parse_args(sys.argv[2:])
     else:
         parser = argparse.ArgumentParser(description=f"Send or draft the sheet's emails for a range of at most {MAX_ROWS} rows.")
         parser.add_argument("first", type=int, help="First sheet row, as numbered in Google Sheets")
         parser.add_argument("last", type=int, help="Last sheet row, included")
-        parser.add_argument("name", help="Your name, as in the Sender column and in config.json")
         parser.add_argument("mode", choices=["send", "draft"], help="send: send now with random pauses; draft: save to Zoho Drafts")
         parser.add_argument("--dry-run", action="store_true", help="Show what would happen without calling Zoho")
         command, arguments = send_emails, parser.parse_args()
