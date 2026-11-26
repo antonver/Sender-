@@ -48,17 +48,30 @@ def request_json(url, payload=None, form=None, token=None):
     if form is not None:
         data = urllib.parse.urlencode(form).encode("utf-8")
     request = urllib.request.Request(url, data=data, headers=headers)
+    problem = None
     try:
         with urllib.request.urlopen(request, timeout=30) as response:
             text = response.read().decode("utf-8")
     except urllib.error.HTTPError as error:
-        raise RuntimeError(f"HTTP {error.code} from {url}: {error.read().decode('utf-8', 'replace')}")
+        problem = f"HTTP {error.code}"
+        try:
+            text = error.read().decode("utf-8", "replace")
+        except http.client.IncompleteRead as partial:
+            text = partial.partial.decode("utf-8", "replace")
+    except http.client.IncompleteRead:
+        raise RuntimeError(f"The answer from {url} was cut off. Check the connection and try again.")
     except urllib.error.URLError as error:
         raise RuntimeError(f"Cannot reach {url}: {error.reason}")
-    try:
-        return json.loads(text)
-    except json.JSONDecodeError:
-        raise RuntimeError(f"Unexpected answer from {url}: {text[:300]}")
+    if problem is None:
+        try:
+            return json.loads(text)
+        except json.JSONDecodeError:
+            problem = "Unexpected answer"
+    if not text.strip() or text.lstrip().startswith("<"):
+        detail = "got a web page or nothing instead of data. Wrong URL, or access is not open (the sheet script must be deployed for Anyone)"
+    else:
+        detail = text[:300]
+    raise RuntimeError(f"{problem} from {url}: {detail}")
 
 
 def load_rows(csv_url):
@@ -72,11 +85,13 @@ def load_rows(csv_url):
             time.sleep(2)
     if text is None:
         raise RuntimeError("Could not download the sheet three times in a row. Check the connection and try again.")
+    if text.lstrip().startswith("<"):
+        raise RuntimeError("sheet_csv_url returned a web page, not CSV: set the sheet's link sharing to 'Anyone with the link: Viewer' and check the link.")
     records = list(csv.reader(io.StringIO(text)))
     header = records[0]
     missing = [column for column in (COMPANY, SENDER, STATUS, EMAIL, SUBJECT, BODY) if column not in header]
     if missing:
-        raise RuntimeError(f"The sheet has no column(s): {', '.join(missing)}")
+        raise RuntimeError(f"The sheet has no column(s): {', '.join(missing)}. Check that gid= in sheet_csv_url is the Outreach tab, and that nobody renamed a column.")
     return {number: dict(zip(header, record)) for number, record in enumerate(records[1:], start=2)}
 
 
