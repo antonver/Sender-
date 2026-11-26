@@ -17,21 +17,25 @@ The report at the end lists what was sent, what failed, rows skipped with the re
 
 ## One-time setup (10 minutes)
 
-Needs Python 3.9 or newer. No packages to install.
+Needs Python 3.9 or newer. No packages to install. Our Zoho accounts are in the EU data center, so everything below uses `zoho.eu`.
 
-1. Copy `config.example.json` to `config.json`. Replace `Miguel` with your name exactly as you write it in the Sender column. Put the CSV link of the sheet that Anton gives you in `sheet_csv_url` (never commit it: anyone with the link can read the sheet).
-2. Check your Zoho region: if your mailbox opens on `mail.zoho.eu`, keep `"zoho_domain": "zoho.eu"`; on `mail.zoho.com`, write `zoho.com`.
-3. Open https://api-console.zoho.eu (or `.com`), **Add Client**, **Self Client**, **Create**. Copy Client ID and Client Secret into `config.json`.
-4. In the same Self Client, tab **Generate Code**:
+1. Copy `config.example.json` to `config.json`. Replace `Miguel` with your name exactly as you write it in the Sender column. Put the CSV link of the sheet that Anton gives you in `sheet_csv_url` (never commit it: anyone with the link can read the sheet). Keep `"zoho_domain": "zoho.eu"`.
+2. Open https://api-console.zoho.eu, logged in with **your own** Swiftwater Zoho account: the mailbox you will send from.
+3. On **Choose a Client Type**, click **CREATE NOW** under **Self Client**, then **OK**. If you already have clients there, click **Add Client** first.
+4. Tab **Client Secret**: copy **Client ID** and **Client Secret** into `config.json`, under your name.
+5. Tab **Generate Code**:
    - Scope: `ZohoMail.messages.CREATE,ZohoMail.accounts.READ`
-   - Time duration: 10 minutes, any description, **Create**, copy the code.
-5. Within those 10 minutes run: `python3 outreach.py auth Miguel <code>`
-6. Try `python3 outreach.py <row> <row> Miguel draft` on one of your rows and look in Zoho Mail, folder Drafts. Use `send` once the draft looks right.
+   - Time Duration: 10 minutes
+   - Scope Description: anything, for example `outreach`
+   - Click **CREATE** (if Zoho asks for an organization, choose Swiftwater) and copy the code.
+6. Within those 10 minutes run: `python3 outreach.py auth Miguel <code>`
+7. Test on one of your rows: `python3 outreach.py <row> <row> Miguel draft`, then open Zoho Mail, folder **Drafts**. Use `send` once the draft looks right.
 
 `config.json` holds your personal Zoho keys: keep it to yourself, never send it or commit it.
 
 ## Problems
 
 - `CERTIFICATE_VERIFY_FAILED` on macOS: run `/Applications/Python 3.x/Install Certificates.command` once.
-- `Zoho refused the code`: the code expired, generate a new one (step 4).
+- `Zoho refused the code`: the code expired, generate a new one (step 5).
+- `HTTP 401` or `invalid_client`: Client ID or Secret is wrong in `config.json`, or you created the Self Client with another Zoho account.
 - `The sheet has no column(s)`: someone renamed a column in the sheet. The script needs: Company, Sender, Status, Generic email, Email subject (FR), Email body (FR, ready to paste).
