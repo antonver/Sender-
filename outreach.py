@@ -139,6 +139,25 @@ def authorize(arguments):
     print(f"Saved the refresh token for {config['name']}. You can send emails now.")
 
 
+def add_rows(arguments):
+    config = load_config()
+    if not config.get("sheet_script_url") or not config.get("sheet_secret"):
+        raise RuntimeError("Fill sheet_script_url and sheet_secret in config.json (ask Anton): the script needs them to add rows.")
+    new_rows = json.loads(pathlib.Path(arguments.file).read_text(encoding="utf-8"))
+    added = 0
+    for values in new_rows:
+        answer = request_json(
+            config["sheet_script_url"],
+            payload={"secret": config["sheet_secret"], "action": "append", "values": values},
+        )
+        if answer.get("ok"):
+            added += 1
+            print(f"  row {answer['row']}  {values.get(COMPANY, '')}: added")
+        else:
+            print(f"  {values.get(COMPANY, '')}: NOT added ({answer.get('error', answer)})")
+    print(f"Done: {added} added, {len(new_rows) - added} not added.")
+
+
 def send_emails(arguments):
     count = arguments.last - arguments.first + 1
     if count < 1:
@@ -272,6 +291,10 @@ def main():
         parser = argparse.ArgumentParser(prog="outreach.py auth", description="Save your Zoho refresh token in config.json.")
         parser.add_argument("code", help="Grant code generated in the Zoho API console (Self Client)")
         command, arguments = authorize, parser.parse_args(sys.argv[2:])
+    elif len(sys.argv) > 1 and sys.argv[1] == "add":
+        parser = argparse.ArgumentParser(prog="outreach.py add", description="Append new companies to the outreach sheet.")
+        parser.add_argument("file", help="JSON file: a list of objects whose keys are the sheet's column names")
+        command, arguments = add_rows, parser.parse_args(sys.argv[2:])
     else:
         parser = argparse.ArgumentParser(description=f"Send or draft the sheet's emails for a range of at most {MAX_ROWS} rows.")
         parser.add_argument("first", type=int, help="First sheet row, as numbered in Google Sheets")

@@ -26,6 +26,9 @@ function handle(request) {
     return { ok: false, error: `no tab named "${SHEET_NAME}" in the sheet, rename the tab back or update SHEET_NAME in the sheet script` };
   }
   const header = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(String);
+  if (request.action === 'append') {
+    return append(sheet, header, request.values || {});
+  }
   const cell = (name) => {
     const index = header.indexOf(name);
     if (index < 0) {
@@ -63,6 +66,56 @@ function claim(senderCell, name) {
     return { ok: false, error: `taken by ${owner}: only ${owner} contacts this company. If you agreed to swap, change Sender in the sheet first` };
   }
   return { ok: true, owner: listed || owner, claimed: false };
+}
+
+function append(sheet, header, values) {
+  const company = String(values.Company || '').trim();
+  if (!company) {
+    return { ok: false, error: 'the new row has no Company' };
+  }
+  const lastRow = sheet.getLastRow();
+  const columnValues = (name) => {
+    const index = header.indexOf(name);
+    if (index < 0 || lastRow < 2) {
+      return [];
+    }
+    return sheet.getRange(2, index + 1, lastRow - 1, 1).getValues().map((row) => row[0]);
+  };
+  if (columnValues('Company').some((value) => String(value).trim().toLowerCase() === company.toLowerCase())) {
+    return { ok: false, error: `"${company}" is already in the sheet` };
+  }
+  const row = lastRow + 1;
+  const record = header.map((name) => (name in values ? values[name] : ''));
+  if (header.includes('#')) {
+    record[header.indexOf('#')] = Math.max(0, ...columnValues('#').map((value) => Number(value) || 0)) + 1;
+  }
+  if (header.includes('Status') && !values.Status) {
+    record[header.indexOf('Status')] = 'Not sent';
+  }
+  const body = header.indexOf('Email body (FR, ready to paste)');
+  const template = header.indexOf('Email body template');
+  const sender = header.indexOf('Sender');
+  if (body >= 0 && template >= 0 && sender >= 0) {
+    const templateCell = columnLetter(template + 1) + row;
+    const senderCell = columnLetter(sender + 1) + row;
+    record[body] = `=SUBSTITUTE(${templateCell},"{SENDER}",IF(${senderCell}="","Anton",${senderCell}))`;
+  }
+  const target = sheet.getRange(row, 1, 1, header.length);
+  if (lastRow >= 2) {
+    const model = sheet.getRange(2, 1, 1, header.length);
+    model.copyTo(target, SpreadsheetApp.CopyPasteType.PASTE_FORMAT, false);
+    model.copyTo(target, SpreadsheetApp.CopyPasteType.PASTE_DATA_VALIDATION, false);
+  }
+  target.setValues([record]);
+  return { ok: true, row };
+}
+
+function columnLetter(index) {
+  let letter = '';
+  for (let rest = index; rest > 0; rest = Math.floor((rest - 1) / 26)) {
+    letter = String.fromCharCode(65 + ((rest - 1) % 26)) + letter;
+  }
+  return letter;
 }
 
 function markSent(statusCell) {
