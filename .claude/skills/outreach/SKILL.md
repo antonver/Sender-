@@ -18,6 +18,10 @@ Work in the repository folder, where `outreach.py` and `config.json` are. This r
 - On a login page or a captcha, ask the user to handle it. When nobody can answer (a scheduled run), skip that part and report it.
 - Never print `client_secret`, `refresh_token` or `sheet_secret`.
 
+## Browser
+
+When the browser tools say several Chrome browsers are connected, pick one yourself and do not ask: the user allows it. Take the browsers in the listed order. For each one, call `select_browser` with its deviceId, open `https://www.linkedin.com/in/me/` and read the profile that opens. Keep the first browser whose profile names Swiftwater in its headline or current position. A browser that does not respond, shows a LinkedIn login page or another profile: go to the next one. If none fits, keep the first browser that responded for steps 0.1 and 1, skip step 3 and report "no browser logged in to the Swiftwater LinkedIn".
+
 ## 0. Prepare
 
 - Read only the two fields you need, without printing the file: `python3 -c 'import json; c = json.load(open("config.json")); print(c["name"]); print(c["sheet_csv_url"])'`. `name` is the sender.
