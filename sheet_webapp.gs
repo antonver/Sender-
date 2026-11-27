@@ -93,14 +93,6 @@ function append(sheet, header, values) {
   if (header.includes('Status') && !values.Status) {
     record[header.indexOf('Status')] = 'Not sent';
   }
-  const body = header.indexOf('Email body (FR, ready to paste)');
-  const template = header.indexOf('Email body template');
-  const sender = header.indexOf('Sender');
-  if (body >= 0 && template >= 0 && sender >= 0) {
-    const templateCell = columnLetter(template + 1) + row;
-    const senderCell = columnLetter(sender + 1) + row;
-    record[body] = `=SUBSTITUTE(${templateCell},"{SENDER}",IF(${senderCell}="","Anton",${senderCell}))`;
-  }
   const target = sheet.getRange(row, 1, 1, header.length);
   if (lastRow >= 2) {
     const model = sheet.getRange(2, 1, 1, header.length);
@@ -108,15 +100,11 @@ function append(sheet, header, values) {
     model.copyTo(target, SpreadsheetApp.CopyPasteType.PASTE_DATA_VALIDATION, false);
   }
   target.setValues([record]);
-  return { ok: true, row };
-}
-
-function columnLetter(index) {
-  let letter = '';
-  for (let rest = index; rest > 0; rest = Math.floor((rest - 1) / 26)) {
-    letter = String.fromCharCode(65 + ((rest - 1) % 26)) + letter;
+  const body = header.indexOf('Email body (FR, ready to paste)');
+  if (body >= 0 && lastRow >= 2 && sheet.getRange(2, body + 1).getFormula()) {
+    sheet.getRange(2, body + 1).copyTo(sheet.getRange(row, body + 1), SpreadsheetApp.CopyPasteType.PASTE_FORMULA, false);
   }
-  return letter;
+  return { ok: true, row };
 }
 
 function markSent(statusCell) {
