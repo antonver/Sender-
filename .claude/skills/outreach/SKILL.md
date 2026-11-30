@@ -20,11 +20,11 @@ Work in the repository folder, where `outreach.py` and `config.json` are. This r
 
 ## Browser
 
-When the browser tools say several Chrome browsers are connected, pick one yourself and do not ask: the user allows it. Take the browsers in the listed order. For each one, call `select_browser` with its deviceId, open `https://www.linkedin.com/in/me/` and read the profile that opens. Keep the first browser whose profile names Swiftwater in its headline or current position. A browser that does not respond, shows a LinkedIn login page or another profile: go to the next one. If none fits, keep the first browser that responded for steps 0.1 and 1, skip step 3 and report "no browser logged in to the Swiftwater LinkedIn".
+Before the first browser step, pick the browser yourself and do not ask: the user allows it. Take the connected browsers in the listed order; when several are connected, call `select_browser` with the deviceId of the one you try. In each, open `https://www.linkedin.com/in/me/`. Keep the first browser where it opens the profile `linkedin_profile` from step 0 (compare the part of the address after `/in/`). A browser that does not respond, shows a LinkedIn login page or another profile: go to the next one. If none fits, keep the first browser that responded for steps 0.1 and 1, skip step 3 and report "no browser logged in to the LinkedIn profile of config.json".
 
 ## 0. Prepare
 
-- Read only the two fields you need, without printing the file: `python3 -c 'import json; c = json.load(open("config.json")); print(c["name"]); print(c["sheet_csv_url"])'`. `name` is the sender.
+- Read only the three fields you need, without printing the file: `python3 -c 'import json; c = json.load(open("config.json")); print(c["name"]); print(c["sheet_csv_url"]); print(c.get("linkedin_profile", ""))'`. `name` is the sender, `linkedin_profile` is the LinkedIn account to use.
 - Download the sheet with `curl -sL "<sheet_csv_url>"` and parse it with Python's `csv` module (cells contain line breaks). Row numbers are sheet rows: the header is row 1. Stop if one of these columns is missing: Company, Sender, Status, Generic email, Website, Company LinkedIn (found), LinkedIn note (FR), Email body (FR, ready to paste).
 - Browser link to the sheet: `sheet_csv_url` with `/export?format=csv&gid=` replaced by `/edit#gid=`. If the link has another form, ask the user for the sheet's edit link.
 - To edit a cell in the browser: click the Name box (left of the formula bar), type the address of the Company cell of that row, press Enter and check it shows the expected company. Then type the address of the target cell the same way (column letter from the header row), type the value, press Enter. Change nothing else.
@@ -90,9 +90,11 @@ Message text for a row = its "Email body (FR, ready to paste)" cell from "Bonjou
    | yes | yes | any | Both sent |
    | yes | no | not Email sent | Email sent |
    | no | yes | Email sent | Both sent |
-   | no | yes | Not sent or empty | LinkedIn sent |
+   | no | yes | Not sent, No contact or empty | LinkedIn sent |
 
    For rows with an invite, also write the invited people into LinkedIn contact as "Name, profile URL" separated by "; ", and the company page URL into Company LinkedIn (found) if it is empty.
+
+   Set Status to No contact for each row of this run that still has no email address, whose Status is Not sent or empty, and that step 3.2 skipped because the company page or the person was not found. Never for a row skipped for another reason (invite limit, LinkedIn warning, captcha, no browser): the next run tries it again. `next` does not pick No contact rows; a run with explicit rows still does them.
 
 ## 4. Report
 

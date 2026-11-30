@@ -1,5 +1,6 @@
 {
   "name": "YOUR_NAME",
+  "linkedin_profile": "https://www.linkedin.com/in/YOUR_PROFILE/",
   "sheet_csv_url": "ask Anton for the CSV link of the outreach sheet",
   "sheet_script_url": "ask Anton for the sheet script URL",
   "sheet_secret": "ask Anton for the sheet secret",

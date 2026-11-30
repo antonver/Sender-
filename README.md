@@ -8,6 +8,7 @@ Sends the outreach sheet's emails from your Zoho mailbox, or saves them as Zoho 
 2. Put the `config.json` that Anton sent you in this folder.
 3. In `config.json`, change these fields and nothing else:
    - `name`: your name, exactly as in the Sender dropdown of the sheet: `Anton`, `Bogdan`, `Miguel`, `Nguyen` or `Nikita`.
+   - `linkedin_profile`: the link of the LinkedIn profile `/outreach` works from, like `https://www.linkedin.com/in/your-name/`.
    - `client_id`, `client_secret`: your own Zoho keys (step 4).
    - `refresh_token`: leave it empty, step 4 fills it.
 4. Create your Zoho API key:
@@ -64,7 +65,7 @@ claude --chrome
    - messages the company page if it has a Message button;
    - sends a connection request with the LinkedIn note to the owner or director (at most 2 per company);
    - skips the row if it cannot find the company or the person.
-4. **Sheet**: after the emails, sets Status (Email sent, LinkedIn sent, Both sent), Company LinkedIn (found), and LinkedIn contact (who was invited; the next run uses it for follow-ups).
+4. **Sheet**: after the emails, sets Status (Email sent, LinkedIn sent, Both sent, or No contact when neither an email address nor a LinkedIn contact was found: `next` skips those rows), Company LinkedIn (found), and LinkedIn contact (who was invited; the next run uses it for follow-ups).
 5. **Report**: one table, one line per row, plus the follow-ups and the cells it changed.
 
 ### Limits
