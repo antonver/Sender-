@@ -70,7 +70,7 @@ claude --chrome
 
 ### Limits
 
-- At most 20 rows per run and 10 connection requests per run.
-- It stops LinkedIn at once on any warning (weekly limit, unusual activity, verification).
+- At most 30 companies with `next`, 20 rows with a row range, and 20 connection requests per run.
+- It stops LinkedIn at once on any warning (weekly limit, unusual activity, verification). The limit on messages to company pages stops only the page messages; connection requests go on.
 - It never touches rows taken by someone else in Sender.
 - On a login page or a captcha it asks you to handle it.

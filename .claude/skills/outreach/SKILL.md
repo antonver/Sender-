@@ -31,7 +31,7 @@ Before the first browser step, pick the browser yourself and do not ask: the use
 - A row is **yours** if Sender is empty or equals `name` (any case). A row is **free** if it is yours, Company is not empty and Status is "Not sent" or empty.
 - Pick the rows of this run:
   - `$first` and `$last` are whole numbers: the rows `$first` to `$last`, with 2 ≤ `$first` ≤ `$last` and at most 20 rows. Skip rows with an empty Company. Skip every step for rows taken by someone else and report "taken by <owner>".
-  - `$first` is `next`: `$last` is the count N, from 1 to 20. Take the first N free rows, top to bottom, but stop before the span from the first to the last picked row would exceed 20 rows. If fewer than N free rows exist, do step 0.1 first, then pick again.
+  - `$first` is `next`: `$last` is the count N, from 1 to 30. Take the first N free rows, top to bottom. If fewer than N free rows exist, do step 0.1 first, then pick again.
   - Anything else: stop and say how to call the skill.
 - From here on, "first" and "last" mean the first and the last row of this run.
 
@@ -39,7 +39,7 @@ Before the first browser step, pick the browser yourself and do not ask: the use
 
 - Open `https://docs.google.com/spreadsheets/d/<id>/htmlview` (the id is in `sheet_csv_url`) and read the gid of the tabs named "Clients" and "Lawyers". Download both with the same CSV link and that gid.
 - Candidates: take them alternately, one from Clients, one from Lawyers, then the next from Clients, and so on, each tab top to bottom. Skip a company already in the outreach tab (same name, any case) and any row with something in its Status column.
-- For each candidate, until you have the missing number plus 2: spend at most about 4 minutes in the browser. Find the company's own website, one concrete fact from it (products, customers, region, history), a generic email written on the site if any, the phone and the company's LinkedIn page. No website or no fact: skip the candidate.
+- For each candidate, until you have the missing number plus 2: spend at most about 4 minutes in the browser. Find the company's own website, one concrete fact from it (products, customers, region, history), an email written on the site if any (in the order of step 1), the phone and the company's LinkedIn page. No website or no fact: skip the candidate.
 - Write its texts in French, in the same form as the existing rows (read the LinkedIn note, the subject and the Email body template of two existing rows first):
   - LinkedIn note: at most 280 characters, first person plural, we are recent graduates building an AI company for small businesses, we looked at the company, we would like to send a short proposal, at most one question mark.
   - Email subject: 2 to 5 words, lowercase, about a detail of this company.
@@ -57,16 +57,17 @@ Before the first browser step, pick the browser yourself and do not ask: the use
 For each of your rows of this run whose Generic email contains no email address and whose Status is not Email sent, Both sent, Replied or Not interested:
 
 - Open the Website cell if it is filled. Otherwise search Google for "<Company> <City>" and take the company's own website, not a directory (Pappers, societe.com, PagesJaunes, LinkedIn).
-- Look for an address written on the site: home page, contact page, mentions légales. Prefer a generic address on the company's own domain (contact@, info@, commercial@).
+- Look for an address written on the site: home page, team or about page, contact page, mentions légales. First look for the personal address of the head of the company: the person in Registry director, or the gérant, président or directeur général named on the site. Only if the site shows none, take a generic address on the company's own domain (contact@, info@, commercial@), and only then any other address of the company.
 - Never guess or build an address. Spend at most about 3 minutes or 6 pages per company, then skip it and report "email not found".
 - Write exactly one address, as plain text, into the row's Generic email cell.
 - When all rows are done, wait 30 seconds, download the CSV again and check that each new address is in the right row. Fix a wrong cell. Never write an address twice.
 
 ## 2. Send the emails
 
-- Start `python3 -u outreach.py <first> <last> send > "$TMPDIR/outreach_run.txt" 2>&1` in the background, once. It pauses 40 to 120 seconds between emails (a run can take about 40 minutes) and sets Sender and Status by itself. It skips rows taken by someone else and rows already emailed.
-- As soon as that file has its first line, or the script has exited, download the CSV again. From now on a row is yours only if Sender equals `name` in this fresh download.
-- When the script exits, read the file. On a non-zero exit, report its error message and treat every email as not sent.
+- Split the rows of this run into blocks: a block is a stretch of consecutive rows with no row of yours outside this run inside it (rows taken by someone else may sit inside), and it spans at most 20 rows. The script sends to every row of its range that has an address and no email yet, so it must never get a range wider than a block.
+- Start one shell command in the background, once, that runs the script for every block, one after another: `{ python3 -u outreach.py <a> <b> send; echo "exit $?"; python3 -u outreach.py <c> <d> send; echo "exit $?"; } > "$TMPDIR/outreach_run.txt" 2>&1`. The script pauses 40 to 120 seconds between emails (30 rows can take over an hour) and sets Sender and Status by itself. It skips rows taken by someone else and rows already emailed.
+- As soon as that file has its first line, or the command has exited, download the CSV again. From now on a row is yours only if Sender equals `name` in this fresh download.
+- When the command exits, read the file. For a block whose exit is not 0, report its error message and treat that block's emails as not sent.
 
 ## 3. LinkedIn (browser)
 
@@ -77,13 +78,13 @@ Message text for a row = its "Email body (FR, ready to paste)" cell from "Bonjou
    - and each recently added connection (My Network > Connections, sorted by recently added) whose current company is that row's company,
 
    gets that row's message text if they are now a 1st-degree connection and a Messaging search by their name shows no conversation with them.
-2. **New invites.** For each of your rows of this run whose Status in the fresh download is not LinkedIn sent, Both sent, Replied or Not interested, while fewer than 10 connection requests have been sent in this run:
+2. **New invites.** For each of your rows of this run whose Status in the fresh download is not LinkedIn sent, Both sent, Replied or Not interested, while fewer than 20 connection requests have been sent in this run:
    - Company page: open "Company LinkedIn (found)", or search LinkedIn companies by name and city. Accept it only if the name and the city or region match.
    - People: at most 2, whose current position on their profile is at this company, with a title of gérant, président or directeur (général, administratif, financier, commercial, des opérations), most senior first. Skip anyone already connected or with a pending invitation.
    - Company page or person not found: skip the whole row, do not message the page, report why.
    - Otherwise: if the page has a "Message" button, send it the message text. Send each person a connection request with "LinkedIn note (FR)" as the note. If notes are not available, send the request without a note.
-3. If LinkedIn shows any warning (weekly limit, unusual activity, verification), stop LinkedIn at once and go to 3.4.
-4. **Sheet update**, only after the script has exited: download the CSV again, then for each row of this run set Status like this, and change nothing when no case applies:
+3. If LinkedIn says the limit for starting new conversations with pages is reached, stop sending page messages for the rest of the run and go on with the connection requests. On any other warning (weekly invitation limit, unusual activity, verification), stop LinkedIn at once and go to 3.4.
+4. **Sheet update**, only after the send command of step 2 has exited: download the CSV again, then for each row of this run set Status like this, and change nothing when no case applies:
 
    | Email sent this run (script "Sent:" list) | Invite sent this run | Status now | New Status |
    | --- | --- | --- | --- |
