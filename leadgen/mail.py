@@ -221,7 +221,9 @@ def generic_address(site_emails, domain):
         for address in on_domain:
             if address.split("@")[0] == local:
                 return address
-    return on_domain[0] if on_domain else (site_emails[0] if site_emails else "")
+    if on_domain:
+        return on_domain[0]
+    return next((address for address in site_emails if mail_hosts(address.split("@")[1])), "")
 
 
 def find_director_email(company, website_host, site_emails):

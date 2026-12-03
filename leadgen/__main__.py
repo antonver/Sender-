@@ -235,6 +235,10 @@ def make_batches(arguments):
         next_number += 1
 
 
+def spaced_phone(number):
+    return " ".join(number[index:index + 2] for index in range(0, len(number), 2))
+
+
 def sheet_row(record, letter):
     company = record["company"]
     email, how = chosen_email(record)
@@ -249,14 +253,14 @@ def sheet_row(record, letter):
         "Registry director": recipient_of(record),
         "Website": record["website"]["url"],
         "Generic email": email,
-        "Phone": record.get("phone", ""),
+        "Phone": spaced_phone(record.get("phone", "")),
         "Confidence": "high" if how in PERSONAL_EMAIL_SOURCES else "medium",
         "LinkedIn note (FR)": letter["linkedin_note"].strip(),
         "Email subject (FR)": letter["email_subject"].strip(),
         "Email body template": letters.email_template(letter["email_paragraphs"], how in ("found on site", "generic address on site")),
         "Details": f"Hook: {letter.get('hook', '').strip()} / Email: {how or 'none'} / SIREN {company['siren']}",
         "Sources": "; ".join(sources),
-        "Mobile": record.get("mobile", ""),
+        "Mobile": spaced_phone(record.get("mobile", "")),
     }
     if record.get("mobile"):
         row["WhatsApp (FR)"] = letters.whatsapp_text(letter["whatsapp"])
