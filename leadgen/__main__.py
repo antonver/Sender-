@@ -4,6 +4,7 @@ import math
 import pathlib
 import re
 import threading
+import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 
 import outreach
@@ -18,6 +19,8 @@ ROWS = DATA / "rows"
 HEADCOUNT_LABELS = {"02": "3 à 5 salariés", "03": "6 à 9 salariés", "11": "10 à 19 salariés", "12": "20 à 49 salariés"}
 PERSONAL_EMAIL_SOURCES = {"found on site", "bar directory", "verified by smtp"}
 PAGE_TEXT_BUDGET = 4500
+SOURCE_TABS = ("Clients", "Lawyers")
+SOURCE_PRIORITIES = ("3", "2", "1")
 WRITE_LOCK = threading.Lock()
 
 
@@ -34,16 +37,50 @@ def append_jsonl(path, record):
             file.write(json.dumps(record, ensure_ascii=False) + "\n")
 
 
-def sheet_company_names():
+def taken_in_outreach(config):
+    rows = outreach.load_rows(config["sheet_csv_url"]).values()
+    names = {row[outreach.COMPANY].strip().lower() for row in rows}
+    sirens = set(re.findall(r"SIREN (\d{9})", " ".join(row.get("Details", "") for row in rows)))
+    return names, sirens
+
+
+def collect_from_sheet(arguments):
     config = outreach.load_config()
-    rows = outreach.load_rows(config["sheet_csv_url"])
-    return {row[outreach.COMPANY].strip().lower() for row in rows.values()}
+    taken_names, taken_sirens = taken_in_outreach(config)
+    known = {company["siren"] for company in read_jsonl(COMPANIES)}
+    sheet_id = re.search(r"/d/([^/]+)", config["sheet_csv_url"]).group(1)
+    candidates = []
+    for tab in SOURCE_TABS:
+        url = f"https://docs.google.com/spreadsheets/d/{sheet_id}/gviz/tq?" + urllib.parse.urlencode({"tqx": "out:csv", "headers": 1, "sheet": tab})
+        for row in outreach.load_rows(url, required=(outreach.COMPANY, "SIREN", "Sector", "Priority (0-3)")).values():
+            siren = re.sub(r"\D", "", row["SIREN"]).zfill(9)
+            fresh = siren not in known and siren not in taken_sirens and row[outreach.COMPANY].strip().lower() not in taken_names
+            if row["Priority (0-3)"].strip() in SOURCE_PRIORITIES and siren != "000000000" and fresh:
+                candidates.append((SOURCE_PRIORITIES.index(row["Priority (0-3)"].strip()), siren, row["Sector"].strip()))
+    added = 0
+    for _, siren, sector in sorted(candidates, key=lambda candidate: candidate[0]):
+        if added >= arguments.count:
+            break
+        if siren in known:
+            continue
+        known.add(siren)
+        entry = registry.search_by_siren(siren)
+        if entry.get("siren") != siren:
+            print(f"{siren}: not found in the registry", flush=True)
+            continue
+        append_jsonl(COMPANIES, registry.company_from_entry(entry, sector))
+        added += 1
+    left = len({siren for _, siren, _ in candidates} - known)
+    print(f"{added} companies from {' and '.join(SOURCE_TABS)}, {left} left there.")
 
 
 def collect_companies(arguments):
+    if arguments.from_sheet:
+        collect_from_sheet(arguments)
+        return
     collected = read_jsonl(COMPANIES)
     known = {company["siren"] for company in collected}
-    taken = sheet_company_names() if outreach.CONFIG_PATH.exists() else set()
+    taken_names, taken_sirens = taken_in_outreach(outreach.load_config()) if outreach.CONFIG_PATH.exists() else (set(), set())
     per_segment = math.ceil(arguments.count / len(registry.SEGMENTS))
     for segment, naf_codes in registry.SEGMENTS.items():
         have = sum(1 for company in collected if company["segment"] == segment)
@@ -52,7 +89,7 @@ def collect_companies(arguments):
             results, total_pages = registry.search_page(naf_codes, page)
             for entry in results:
                 names = {(entry.get("nom_complet") or "").strip().lower(), (entry.get("nom_raison_sociale") or "").strip().lower()}
-                if entry["siren"] in known or names & taken:
+                if entry["siren"] in known or entry["siren"] in taken_sirens or names & taken_names:
                     continue
                 append_jsonl(COMPANIES, registry.company_from_entry(entry, segment))
                 known.add(entry["siren"])
@@ -146,7 +183,7 @@ def enrich(arguments):
     ENRICHED.parent.mkdir(parents=True, exist_ok=True)
     ENRICHED.write_text("".join(json.dumps(record, ensure_ascii=False) + "\n" for record in done), encoding="utf-8")
     finished = {record["siren"] for record in done}
-    usable = sum(1 for record in done if record["usable"])
+    usable = 0
     todo = [company for company in read_jsonl(COMPANIES) if company["siren"] not in finished]
     chunk = arguments.workers * 4
     with ThreadPoolExecutor(arguments.workers) as pool:
@@ -323,6 +360,7 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     companies = commands.add_parser("companies", help="collect companies from the public registry")
     companies.add_argument("--count", type=int, default=3000)
+    companies.add_argument("--from-sheet", action="store_true", help="take them from the Clients and Lawyers tabs, Priority 3 to 1, instead of the registry")
     companies.set_defaults(handler=collect_companies)
     enriching = commands.add_parser("enrich", help="find website, facts, director email and phones")
     enriching.add_argument("--target", type=int, default=1000)

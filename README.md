@@ -58,15 +58,16 @@ claude --chrome
 
 ### What it does
 
-1. **Missing emails**: for your rows without an email, it looks on the company's own website (home, contact, mentions légales) and writes the address into Generic email. At most about 3 minutes per company, then it skips. It never guesses an address.
-2. **Emails**: runs `python3 outreach.py <first> <last> send` in the background.
-3. **LinkedIn**, while the emails go out:
+1. **Emails**: runs `python3 outreach.py <first> <last> send` in the background.
+2. **LinkedIn**, while the emails go out:
    - messages people who accepted an earlier connection request;
    - messages the company page if it has a Message button;
-   - sends a connection request with the LinkedIn note to the owner or director (at most 2 per company);
+   - sends a connection request with the LinkedIn note to the owner, a director or a partner (associé), at most 2 per company;
    - skips the row if it cannot find the company or the person.
-4. **Sheet**: after the emails, sets Status (Email sent, LinkedIn sent, Both sent, or No contact when neither an email address nor a LinkedIn contact was found: `next` skips those rows), Company LinkedIn (found), and LinkedIn contact (who was invited; the next run uses it for follow-ups).
-5. **Report**: one table, one line per row, plus the follow-ups and the cells it changed.
+3. **Sheet**: after the emails, sets Status (Email sent, LinkedIn sent, Both sent, or No contact when neither an email address nor a LinkedIn contact was found: `next` skips those rows), Company LinkedIn (found), and LinkedIn contact (who was invited; the next run uses it for follow-ups).
+4. **Report**: one table, one line per row, plus the follow-ups and the cells it changed.
+
+It does not look for new companies or missing emails: `/refill` does that.
 
 ### Limits
 
@@ -74,3 +75,16 @@ claude --chrome
 - It stops LinkedIn at once on any warning (weekly limit, unusual activity, verification). The limit on messages to company pages stops only the page messages; connection requests go on.
 - It never touches rows taken by someone else in Sender.
 - On a login page or a captcha it asks you to handle it.
+
+## New companies: /refill
+
+`daily.sh` first runs `python3 outreach.py free`. When fewer than 30 rows are free, it runs `/refill` with Opus before `/outreach`. You can also type `/refill [companies]` in Claude Code yourself (80 companies by default, about a third of them become rows). It:
+
+1. takes the next companies of the Clients and Lawyers tabs, Priority 3, then 2, then 1, never 0, skipping those already in Outreach (`python3 -m leadgen companies --from-sheet`);
+2. finds each company's website, facts, emails and phones, and the director's address (`python3 -m leadgen enrich`, see [leadgen/README.md](leadgen/README.md));
+3. looks up with WebSearch the websites the script could not guess, then enriches those companies again;
+4. checks guessed addresses over SMTP where port 25 is open (`python3 -m leadgen verify`);
+5. writes the LinkedIn note, subject, email and WhatsApp text (`/letters`), skips big groups and companies outside the segment;
+6. adds the rows (`python3 -m leadgen rows`, `python3 outreach.py add`). A row gets a WhatsApp text only when the site shows a mobile number (06 or 07). Send those by hand from WhatsApp Business, a few a day: WhatsApp bans numbers that send many messages to strangers.
+
+Data stays in `leadgen-data/`, never committed. `python3 -m leadgen status` shows how many companies passed each step.

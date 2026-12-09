@@ -1,6 +1,6 @@
 ---
 name: letters
-description: Writes the outreach texts (LinkedIn note, email subject, email paragraphs, WhatsApp message) for one batch file made by `python3 -m leadgen batches`. Runs only when the user or leadgen.sh types /letters with the path of a batch file.
+description: Writes the outreach texts (LinkedIn note, email subject, email paragraphs, WhatsApp message) for one batch file made by `python3 -m leadgen batches`. Runs only when the user types /letters with the path of a batch file, or when /refill follows it for a batch.
 argument-hint: "leadgen-data/letters/batch-NNN.json"
 arguments: [batch]
 disable-model-invocation: true
@@ -34,7 +34,8 @@ A JSON list, one object per input item, in the same order, with exactly these ke
 - Segment hints, always as assumptions:
   - Law firms (avocats, notaires, huissiers): the offer is for the firm itself, stress professional secrecy, offer no legal service.
   - Insurance brokers: client files and contracts spread across tools, quotes from several insurers, renewals.
-  - Wholesale food and drinks, building, plumbing, electrical: orders and price requests by mail or phone, product sheets, catalogues.
+  - Wholesale (food and drinks, building, plumbing, electrical, industrial supplies): orders and price requests by mail or phone, technical questions about references, product sheets, catalogues.
+  - Transport and freight: transport orders and quote requests by mail or phone, customers asking where their goods are, delivery documents (CMR, delivery notes) to file and send.
   - Perfumery and cosmetics: product sheets and regulatory files (ingredient lists, safety documents), answers to retailers and distributors.
   - Chemicals: safety data sheets (FDS), labels and regulatory answers, technical questions from customers.
 - If an item has `problems` and `previous_letter`, rewrite that letter so every listed problem is gone and keep what was fine.

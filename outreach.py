@@ -74,7 +74,7 @@ def request_json(url, payload=None, form=None, token=None):
     raise RuntimeError(f"{problem} from {url}: {detail}")
 
 
-def load_rows(csv_url):
+def load_rows(csv_url, required=(COMPANY, SENDER, STATUS, EMAIL, SUBJECT, BODY)):
     text = None
     for attempt in range(3):
         try:
@@ -89,9 +89,9 @@ def load_rows(csv_url):
         raise RuntimeError("sheet_csv_url returned a web page, not CSV: set the sheet's link sharing to 'Anyone with the link: Viewer' and check the link.")
     records = list(csv.reader(io.StringIO(text)))
     header = records[0]
-    missing = [column for column in (COMPANY, SENDER, STATUS, EMAIL, SUBJECT, BODY) if column not in header]
+    missing = [column for column in required if column not in header]
     if missing:
-        raise RuntimeError(f"The sheet has no column(s): {', '.join(missing)}. Check that gid= in sheet_csv_url is the Outreach tab, and that nobody renamed a column.")
+        raise RuntimeError(f"The sheet has no column(s): {', '.join(missing)}. Check that the link points to the right tab (gid= in sheet_csv_url is the Outreach tab), and that nobody renamed a column.")
     return {number: dict(zip(header, record)) for number, record in enumerate(records[1:], start=2)}
 
 
@@ -119,6 +119,16 @@ def pick_rows(rows, first, last, name):
         else:
             ready.append((number, company, found.group(0), row))
     return ready, skipped, no_email
+
+
+def count_free_rows(arguments):
+    config = load_config()
+    name = config["name"].strip().lower()
+    free = [
+        row for row in load_rows(config["sheet_csv_url"]).values()
+        if row[COMPANY].strip() and row[SENDER].strip().lower() in ("", name) and row[STATUS].strip().lower() in ("", "not sent")
+    ]
+    print(len(free))
 
 
 def authorize(arguments):
@@ -291,6 +301,9 @@ def main():
         parser = argparse.ArgumentParser(prog="outreach.py auth", description="Save your Zoho refresh token in config.json.")
         parser.add_argument("code", help="Grant code generated in the Zoho API console (Self Client)")
         command, arguments = authorize, parser.parse_args(sys.argv[2:])
+    elif len(sys.argv) > 1 and sys.argv[1] == "free":
+        parser = argparse.ArgumentParser(prog="outreach.py free", description="Print how many rows are free for you: Sender empty or you, Status empty or Not sent.")
+        command, arguments = count_free_rows, parser.parse_args(sys.argv[2:])
     elif len(sys.argv) > 1 and sys.argv[1] == "add":
         parser = argparse.ArgumentParser(prog="outreach.py add", description="Append new companies to the outreach sheet.")
         parser.add_argument("file", help="JSON file: a list of objects whose keys are the sheet's column names")

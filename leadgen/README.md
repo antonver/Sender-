@@ -115,14 +115,15 @@ Phone numbers come from the company's own pages only. `phone` is a landline (goo
 - They reach `recherche-entreprises.api.gouv.fr`, `dns.google`, `cloudflare-dns.com`, every company website, and mail servers on port 25. A sandbox with a network allowlist blocks most of that, and port 25 does not go through an HTTP proxy at all, so run these three commands outside the sandbox.
 - The website lookup of step 2 is the part where Claude helps most: run `missing-websites`, search each company with WebSearch, check the legal notice page, write `websites.json`, run `enrich` again.
 
-## Swiftwater only: letters and the sheet
+## Swiftwater only: the outreach sheet
 
 These steps need the outreach sheet's `config.json` and are not needed to find emails:
 
+- `python3 -m leadgen companies --from-sheet --count N` takes the companies from the sheet's Clients and Lawyers tabs instead of the registry: Priority 3, then 2, then 1, never 0, skipping those already in the Outreach tab.
 - `python3 -m leadgen batches` writes `leadgen-data/letters/batch-NNN.json` for usable companies.
 - `/letters <batch file>` (Claude Code skill in `.claude/skills/letters`) writes the LinkedIn note, the email and the WhatsApp text.
 - `python3 -m leadgen rows` checks the letters and writes `leadgen-data/rows/rows-NNN.json`; `python3 outreach.py add <rows file>` appends them to the sheet.
-- `./leadgen.sh [target]` runs the whole chain.
+- `/refill [companies]` (Claude Code skill in `.claude/skills/refill`) runs the whole chain, including the website lookup of step 2. `daily.sh` runs it when fewer than 30 rows of the Outreach tab are free.
 
 ## Personal data
 
