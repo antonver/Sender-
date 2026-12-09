@@ -19,5 +19,8 @@ emails="$TMPDIR/outreach_next.txt"
     sleep 20
     caffeinate -i claude -p "/outreach linkedin $rows" --model claude-sonnet-5-5 --effort medium --chrome --permission-mode auto --permission-prompts none < /dev/null
   fi
+  echo "=== $(date '+%Y-%m-%d %H:%M') report"
+  python3 daily_report.py --emails "$emails"
+  caffeinate -i claude -p "/report" --model claude-sonnet-5-5 --effort medium --permission-mode auto --permission-prompts none < /dev/null
   echo "=== $(date '+%Y-%m-%d %H:%M') done"
 } >> "$log" 2>&1

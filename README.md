@@ -16,7 +16,7 @@ Sends the outreach sheet's emails from your Zoho mailbox, or saves them as Zoho 
    2. On **Choose a Client Type**, click **CREATE NOW** under **Self Client**, then **OK**. If you already have clients there, click **Add Client** first.
    3. Tab **Client Secret**: copy **Client ID** into `client_id` and **Client Secret** into `client_secret`.
    4. Tab **Generate Code**:
-      - Scope: `ZohoMail.messages.CREATE,ZohoMail.accounts.READ`
+      - Scope: `ZohoMail.messages.CREATE,ZohoMail.messages.READ,ZohoMail.folders.READ,ZohoMail.accounts.READ` (READ lets `replies` see who answered; nothing is ever sent from it)
       - Time Duration: 10 minutes
       - Scope Description: `outreach`
       - Click **CREATE** (if Zoho asks for an organization, choose Swiftwater) and copy the code.
@@ -85,6 +85,10 @@ launchd runs `daily.sh` at 10:00 on weekdays. It needs no Claude sandbox for the
 1. `python3 outreach.py free`: when fewer than 30 rows are free, it runs `refill.sh` first.
 2. `python3 outreach.py next 30 send`: sends the emails of the first 30 free rows and sets Sender and Status.
 3. `/outreach linkedin <those rows>` with Sonnet: LinkedIn only, then the sheet update through the Google Sheets connector. Without a connected browser it skips LinkedIn and says so.
+4. `python3 daily_report.py`: reads the Zoho inbox of the last 14 days (it never sends or replies) and writes `report-data/replies.json` (replies, auto-replies and bounces from companies you emailed) and `report-data/history.json` (one line per run).
+5. `/report`: sets Status `Replied` on rows with a new reply, then uploads both files to the outreach dashboard, a Claude artifact whose `slug` and `url` are in `report-data/artifact.json`. The dashboard reads the Outreach tab live through the Google Sheets connector each time it is opened.
+
+`python3 outreach.py replies` lists the same replies by hand. Reading needs the READ scopes of the setup step; with an older key it says so.
 
 The log is `~/Library/Logs/swiftwater-outreach.log`.
 

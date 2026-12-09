@@ -77,3 +77,5 @@ Message text for a row = its "Email body (FR, ready to paste)" cell from "Bonjou
 ## 3. Report
 
 One short table, one line per row: row, company, email (sent, failed, or skipped with the reason, from the script output; with `linkedin`, from the Status column), LinkedIn (page message, people invited with their names, or skipped with the reason). Then the follow-ups sent in step 2.1 and the list of sheet cells changed. Nothing else.
+
+Also write `report-data/linkedin.json` for the daily report: `{"date": "<today, YYYY-MM-DD>", "invites": [{"row": <row>, "name": "<person>"}], "followups": [{"row": <row>, "name": "<person>"}], "page_messages": <count>}`, with empty lists when nothing was sent.
