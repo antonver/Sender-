@@ -14,6 +14,7 @@ import urllib.request
 
 CONFIG_PATH = pathlib.Path(__file__).with_name("config.json")
 MAX_ROWS = 20
+MAX_NEXT_ROWS = 30
 PAUSE_SECONDS = (40, 120)
 COMPANY = "Company"
 SENDER = "Sender"
@@ -76,15 +77,15 @@ def request_json(url, payload=None, form=None, token=None):
 
 def load_rows(csv_url, required=(COMPANY, SENDER, STATUS, EMAIL, SUBJECT, BODY)):
     text = None
-    for attempt in range(3):
+    for attempt in range(5):
         try:
-            with urllib.request.urlopen(csv_url, timeout=30) as response:
+            with urllib.request.urlopen(csv_url, timeout=60) as response:
                 text = response.read().decode("utf-8")
             break
-        except http.client.IncompleteRead:
-            time.sleep(2)
+        except (http.client.IncompleteRead, urllib.error.URLError, TimeoutError):
+            time.sleep(5)
     if text is None:
-        raise RuntimeError("Could not download the sheet three times in a row. Check the connection and try again.")
+        raise RuntimeError("Could not download the sheet five times in a row. Check the connection and try again.")
     if text.lstrip().startswith("<"):
         raise RuntimeError("sheet_csv_url returned a web page, not CSV: set the sheet's link sharing to 'Anyone with the link: Viewer' and check the link.")
     records = list(csv.reader(io.StringIO(text)))
@@ -95,11 +96,18 @@ def load_rows(csv_url, required=(COMPANY, SENDER, STATUS, EMAIL, SUBJECT, BODY))
     return {number: dict(zip(header, record)) for number, record in enumerate(records[1:], start=2)}
 
 
-def pick_rows(rows, first, last, name):
+def free_rows(rows, name):
+    return [
+        number for number, row in rows.items()
+        if row[COMPANY].strip() and row[SENDER].strip().lower() in ("", name.strip().lower()) and row[STATUS].strip().lower() in ("", "not sent")
+    ]
+
+
+def pick_rows(rows, numbers, name):
     ready = []
     skipped = []
     no_email = []
-    for number in range(first, last + 1):
+    for number in numbers:
         row = rows.get(number)
         if row is None:
             skipped.append((number, "", "row is empty or outside the sheet"))
@@ -123,12 +131,7 @@ def pick_rows(rows, first, last, name):
 
 def count_free_rows(arguments):
     config = load_config()
-    name = config["name"].strip().lower()
-    free = [
-        row for row in load_rows(config["sheet_csv_url"]).values()
-        if row[COMPANY].strip() and row[SENDER].strip().lower() in ("", name) and row[STATUS].strip().lower() in ("", "not sent")
-    ]
-    print(len(free))
+    print(len(free_rows(load_rows(config["sheet_csv_url"]), config["name"])))
 
 
 def authorize(arguments):
@@ -169,14 +172,22 @@ def add_rows(arguments):
 
 
 def send_emails(arguments):
-    count = arguments.last - arguments.first + 1
-    if count < 1:
-        raise RuntimeError("The first row must not be after the last row.")
-    if count > MAX_ROWS:
-        raise RuntimeError(f"At most {MAX_ROWS} rows per run, you asked for {count}.")
+    if arguments.count is None:
+        count = arguments.last - arguments.first + 1
+        if count < 1:
+            raise RuntimeError("The first row must not be after the last row.")
+        if count > MAX_ROWS:
+            raise RuntimeError(f"At most {MAX_ROWS} rows per run, you asked for {count}.")
+    elif not 1 <= arguments.count <= MAX_NEXT_ROWS:
+        raise RuntimeError(f"next takes 1 to {MAX_NEXT_ROWS} rows, you asked for {arguments.count}.")
     config = load_config()
     rows = load_rows(config["sheet_csv_url"])
-    ready, skipped, no_email = pick_rows(rows, arguments.first, arguments.last, config["name"])
+    if arguments.count is None:
+        numbers = range(arguments.first, arguments.last + 1)
+    else:
+        numbers = free_rows(rows, config["name"])[: arguments.count]
+        print(f"Rows of this run: {','.join(str(number) for number in numbers)}")
+    ready, skipped, no_email = pick_rows(rows, numbers, config["name"])
     sending = arguments.mode == "send"
     label = "sent" if sending else "drafted"
     sent = []
@@ -304,6 +315,12 @@ def main():
     elif len(sys.argv) > 1 and sys.argv[1] == "free":
         parser = argparse.ArgumentParser(prog="outreach.py free", description="Print how many rows are free for you: Sender empty or you, Status empty or Not sent.")
         command, arguments = count_free_rows, parser.parse_args(sys.argv[2:])
+    elif len(sys.argv) > 1 and sys.argv[1] == "next":
+        parser = argparse.ArgumentParser(prog="outreach.py next", description=f"Send or draft the emails of your first free rows, at most {MAX_NEXT_ROWS}.")
+        parser.add_argument("count", type=int, help="How many free rows to take, top to bottom")
+        parser.add_argument("mode", choices=["send", "draft"], help="send: send now with random pauses; draft: save to Zoho Drafts")
+        parser.add_argument("--dry-run", action="store_true", help="Show what would happen without calling Zoho or changing the sheet")
+        command, arguments = send_emails, parser.parse_args(sys.argv[2:])
     elif len(sys.argv) > 1 and sys.argv[1] == "add":
         parser = argparse.ArgumentParser(prog="outreach.py add", description="Append new companies to the outreach sheet.")
         parser.add_argument("file", help="JSON file: a list of objects whose keys are the sheet's column names")
@@ -314,6 +331,7 @@ def main():
         parser.add_argument("last", type=int, help="Last sheet row, included")
         parser.add_argument("mode", choices=["send", "draft"], help="send: send now with random pauses; draft: save to Zoho Drafts")
         parser.add_argument("--dry-run", action="store_true", help="Show what would happen without calling Zoho or changing the sheet")
+        parser.set_defaults(count=None)
         command, arguments = send_emails, parser.parse_args()
     try:
         command(arguments)

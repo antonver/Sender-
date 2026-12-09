@@ -1,6 +1,6 @@
 ---
 name: letters
-description: Writes the outreach texts (LinkedIn note, email subject, email paragraphs, WhatsApp message) for one batch file made by `python3 -m leadgen batches`. Runs only when the user types /letters with the path of a batch file, or when /refill follows it for a batch.
+description: Writes the outreach texts (LinkedIn note, email subject, email paragraphs, WhatsApp message) for one batch file made by `python3 -m leadgen batches`. Runs only when the user types /letters with the path of a batch file, or when refill.sh types it.
 argument-hint: "leadgen-data/letters/batch-NNN.json"
 arguments: [batch]
 disable-model-invocation: true

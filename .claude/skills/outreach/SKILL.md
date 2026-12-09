@@ -1,14 +1,14 @@
 ---
 name: outreach
-description: Sends the outreach for rows of the Swiftwater outreach sheet, either a given range or the next free rows: sends the emails with outreach.py, then follows up accepted LinkedIn connections, messages company pages, invites their owners or directors, updates the sheet and ends with a short report. New companies, their emails and their texts come from /refill, which daily.sh runs when fewer than 30 rows are free, not from this skill. Runs only when the user types /outreach with a first and a last row, or with next and a count.
-argument-hint: "[first-row] [last-row] | next [count]"
+description: Sends the outreach for rows of the Swiftwater outreach sheet, either a given range or the next free rows: sends the emails with outreach.py, then follows up accepted LinkedIn connections, messages company pages, invites their owners or directors, updates the sheet and ends with a short report. New companies, their emails and their texts come from refill.sh, which daily.sh runs when fewer than 30 rows are free, not from this skill. Runs only when the user types /outreach with a first and a last row, or with next and a count, or when daily.sh types it with linkedin and the rows whose emails it already sent.
+argument-hint: "[first-row] [last-row] | next [count] | linkedin [rows]"
 arguments: [first, last]
 disable-model-invocation: true
 ---
 
 # Outreach run: $first $last
 
-Work in the repository folder, where `outreach.py` and `config.json` are. This run needs the Claude in Chrome browser tools. If they are not available, stop and tell the user to start Claude Code with `claude --chrome` or to run `/chrome`.
+Work in the repository folder, where `outreach.py` and `config.json` are. LinkedIn needs the Claude in Chrome browser tools. If they are not available, do every step except LinkedIn (step 2 up to its sheet update 2.4) and report "no browser: LinkedIn skipped, start Claude Code with `claude --chrome` or run `/chrome`".
 
 ## Rules
 
@@ -26,16 +26,20 @@ Before the first browser step, pick the browser yourself and do not ask: the use
 
 - Read only the three fields you need, without printing the file: `python3 -c 'import json; c = json.load(open("config.json")); print(c["name"]); print(c["sheet_csv_url"]); print(c.get("linkedin_profile", ""))'`. `name` is the sender, `linkedin_profile` is the LinkedIn account to use.
 - Download the sheet with `curl -sL "<sheet_csv_url>"` and parse it with Python's `csv` module (cells contain line breaks). Row numbers are sheet rows: the header is row 1. Stop if one of these columns is missing: Company, Sender, Status, Generic email, Website, Company LinkedIn (found), LinkedIn note (FR), Email body (FR, ready to paste).
-- Browser link to the sheet: `sheet_csv_url` with `/export?format=csv&gid=` replaced by `/edit#gid=`. If the link has another form, ask the user for the sheet's edit link.
-- To edit a cell in the browser: click the Name box (left of the formula bar), type the address of the Company cell of that row, press Enter and check it shows the expected company. Then type the address of the target cell the same way (column letter from the header row), type the value, press Enter. Change nothing else.
+- To edit cells, use the Google Sheets connector when this session has it: the spreadsheet id is the part of `sheet_csv_url` between `/d/` and the next `/`, the tab is Outreach. First read the Company cell of the row and check it shows the expected company, then write only the target cells (column letter from the header row). Change nothing else.
+- Without the connector, edit in the browser. Sheet link: `sheet_csv_url` with `/export?format=csv&gid=` replaced by `/edit#gid=`. Click the Name box (left of the formula bar), type the address of the Company cell of that row, press Enter and check it shows the expected company. Then type the address of the target cell the same way, type the value, press Enter.
+- When neither works, list the cell changes of step 2.4 in the report instead.
 - A row is **yours** if Sender is empty or equals `name` (any case). A row is **free** if it is yours, Company is not empty and Status is "Not sent" or empty.
 - Pick the rows of this run:
   - `$first` and `$last` are whole numbers: the rows `$first` to `$last`, with 2 ≤ `$first` ≤ `$last` and at most 20 rows. Skip rows with an empty Company. Skip every step for rows taken by someone else and report "taken by <owner>".
-  - `$first` is `next`: `$last` is the count N, from 1 to 30. Take the first N free rows, top to bottom. If fewer than N free rows exist, take the ones there are and report "only K free rows left: run /refill".
+  - `$first` is `next`: `$last` is the count N, from 1 to 30. Take the first N free rows, top to bottom. If fewer than N free rows exist, take the ones there are and report "only K free rows left: run ./refill.sh".
+  - `$first` is `linkedin`: `$last` is a comma-separated list of at most 30 rows whose emails `daily.sh` already sent with `outreach.py next`. These are the rows of this run. Skip step 1.
   - Anything else: stop and say how to call the skill.
 - From here on, "first" and "last" mean the first and the last row of this run.
 
 ## 1. Send the emails
+
+Skip this step when `$first` is `linkedin`. A block that fails does not stop step 2.
 
 - Split the rows of this run into blocks: a block is a stretch of consecutive rows with no row of yours outside this run inside it (rows taken by someone else may sit inside), and it spans at most 20 rows. The script sends to every row of its range that has an address and no email yet, so it must never get a range wider than a block.
 - Start one shell command in the background, once, that runs the script for every block, one after another: `{ python3 -u outreach.py <a> <b> send; echo "exit $?"; python3 -u outreach.py <c> <d> send; echo "exit $?"; } > "$TMPDIR/outreach_run.txt" 2>&1`. The script pauses 40 to 120 seconds between emails (30 rows can take over an hour) and sets Sender and Status by itself. It skips rows taken by someone else and rows already emailed.
@@ -51,13 +55,13 @@ Message text for a row = its "Email body (FR, ready to paste)" cell from "Bonjou
    - and each recently added connection (My Network > Connections, sorted by recently added) whose current company is that row's company,
 
    gets that row's message text if they are now a 1st-degree connection and a Messaging search by their name shows no conversation with them.
-2. **New invites.** For each of your rows of this run whose Status in the fresh download is not LinkedIn sent, Both sent, Replied or Not interested, while fewer than 20 connection requests have been sent in this run:
+2. **New invites.** Go through every one of your rows of this run in order, without skipping rows that look less promising, while fewer than 20 connection requests have been sent in this run. Take a row when its Status in the fresh download is not LinkedIn sent, Both sent, Replied or Not interested:
    - Company page: open "Company LinkedIn (found)", or search LinkedIn companies by name and city. Accept it only if the name and the city or region match.
-   - People: at most 2, whose current position on their profile is at this company, with a title of gérant, président, directeur (général, administratif, financier, commercial, des opérations) or associé (avocat associé included), most senior first. Skip anyone already connected or with a pending invitation.
+   - People: at most 2, whose current position on their profile is at this company, with a title of gérant, président, directeur (général, administratif, financier, commercial, des opérations), associé (avocat associé included), notaire, commissaire de justice or huissier de justice, most senior first. Skip anyone already connected or with a pending invitation.
    - Company page or person not found: skip the whole row, do not message the page, report why.
    - Otherwise: if the page has a "Message" button, send it the message text. Send each person a connection request with "LinkedIn note (FR)" as the note. If notes are not available, send the request without a note.
 3. If LinkedIn says the limit for starting new conversations with pages is reached, stop sending page messages for the rest of the run and go on with the connection requests. On any other warning (weekly invitation limit, unusual activity, verification), stop LinkedIn at once and go to 2.4.
-4. **Sheet update**, only after the send command of step 1 has exited: download the CSV again, then for each row of this run set Status like this, and change nothing when no case applies:
+4. **Sheet update**, after the send command of step 1 has exited when step 1 ran: download the CSV again, then for each row of this run set Status like this, and change nothing when no case applies:
 
    | Email sent this run (script "Sent:" list) | Invite sent this run | Status now | New Status |
    | --- | --- | --- | --- |
@@ -72,4 +76,4 @@ Message text for a row = its "Email body (FR, ready to paste)" cell from "Bonjou
 
 ## 3. Report
 
-One short table, one line per row: row, company, email (sent, failed, or skipped with the reason, from the script output), LinkedIn (page message, people invited with their names, or skipped with the reason). Then the follow-ups sent in step 2.1 and the list of sheet cells changed. Nothing else.
+One short table, one line per row: row, company, email (sent, failed, or skipped with the reason, from the script output; with `linkedin`, from the Status column), LinkedIn (page message, people invited with their names, or skipped with the reason). Then the follow-ups sent in step 2.1 and the list of sheet cells changed. Nothing else.

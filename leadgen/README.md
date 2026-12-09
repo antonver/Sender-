@@ -123,7 +123,7 @@ These steps need the outreach sheet's `config.json` and are not needed to find e
 - `python3 -m leadgen batches` writes `leadgen-data/letters/batch-NNN.json` for usable companies.
 - `/letters <batch file>` (Claude Code skill in `.claude/skills/letters`) writes the LinkedIn note, the email and the WhatsApp text.
 - `python3 -m leadgen rows` checks the letters and writes `leadgen-data/rows/rows-NNN.json`; `python3 outreach.py add <rows file>` appends them to the sheet.
-- `/refill [companies]` (Claude Code skill in `.claude/skills/refill`) runs the whole chain, including the website lookup of step 2. `daily.sh` runs it when fewer than 30 rows of the Outreach tab are free.
+- `./refill.sh [companies]` runs the whole chain, with Claude for the website lookup of step 2 (`/websites`) and for the letters. `daily.sh` runs it when fewer than 30 rows of the Outreach tab are free.
 
 ## Personal data
 

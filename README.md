@@ -31,9 +31,11 @@ Sends the outreach sheet's emails from your Zoho mailbox, or saves them as Zoho 
 python3 outreach.py 13 20 draft --dry-run   # preview, nothing happens
 python3 outreach.py 13 20 draft             # save drafts, you send them from Zoho
 python3 outreach.py 13 20 send              # send now, random 40-120 s pause between emails
+python3 outreach.py next 30 send             # your first 30 free rows, top to bottom
+python3 outreach.py free                     # how many rows are free for you
 ```
 
-- Row numbers are the ones you see in the sheet. At most 20 rows per run. Ctrl+C stops safely.
+- Row numbers are the ones you see in the sheet. At most 20 rows per run with a range, 30 with `next`. Ctrl+C stops safely.
 - **Sender empty**: becomes you. **Sender is someone else**: skipped. **Already emailed**: skipped.
 - Rows with no email are listed at the end with website and phone: find the contact yourself.
 - After `send`, Status changes to `Email sent` by itself. After `draft`, set Status yourself once you send the drafts from Zoho.
@@ -67,7 +69,7 @@ claude --chrome
 3. **Sheet**: after the emails, sets Status (Email sent, LinkedIn sent, Both sent, or No contact when neither an email address nor a LinkedIn contact was found: `next` skips those rows), Company LinkedIn (found), and LinkedIn contact (who was invited; the next run uses it for follow-ups).
 4. **Report**: one table, one line per row, plus the follow-ups and the cells it changed.
 
-It does not look for new companies or missing emails: `/refill` does that.
+It does not look for new companies or missing emails: `refill.sh` does that.
 
 ### Limits
 
@@ -76,15 +78,25 @@ It does not look for new companies or missing emails: `/refill` does that.
 - It never touches rows taken by someone else in Sender.
 - On a login page or a captcha it asks you to handle it.
 
-## New companies: /refill
+## Every morning: daily.sh
 
-`daily.sh` first runs `python3 outreach.py free`. When fewer than 30 rows are free, it runs `/refill` with Opus before `/outreach`. You can also type `/refill [companies]` in Claude Code yourself (80 companies by default, about a third of them become rows). It:
+launchd runs `daily.sh` at 10:00 on weekdays. It needs no Claude sandbox for the scripts, and the emails go out even when Chrome is not connected:
+
+1. `python3 outreach.py free`: when fewer than 30 rows are free, it runs `refill.sh` first.
+2. `python3 outreach.py next 30 send`: sends the emails of the first 30 free rows and sets Sender and Status.
+3. `/outreach linkedin <those rows>` with Sonnet: LinkedIn only, then the sheet update through the Google Sheets connector. Without a connected browser it skips LinkedIn and says so.
+
+The log is `~/Library/Logs/swiftwater-outreach.log`.
+
+## New companies: refill.sh
+
+`./refill.sh [companies]` (80 by default, about a third of them become rows):
 
 1. takes the next companies of the Clients and Lawyers tabs, Priority 3, then 2, then 1, never 0, skipping those already in Outreach (`python3 -m leadgen companies --from-sheet`);
 2. finds each company's website, facts, emails and phones, and the director's address (`python3 -m leadgen enrich`, see [leadgen/README.md](leadgen/README.md));
-3. looks up with WebSearch the websites the script could not guess, then enriches those companies again;
+3. has Claude look up with WebSearch the websites the script could not guess (`/websites`), then enriches those companies again;
 4. checks guessed addresses over SMTP where port 25 is open (`python3 -m leadgen verify`);
-5. writes the LinkedIn note, subject, email and WhatsApp text (`/letters`), skips big groups and companies outside the segment;
+5. has Claude write the LinkedIn note, subject, email and WhatsApp text (`/letters`, Opus; `REFILL_MODEL` picks another model). It skips big groups and companies outside the segment;
 6. adds the rows (`python3 -m leadgen rows`, `python3 outreach.py add`). A row gets a WhatsApp text only when the site shows a mobile number (06 or 07). Send those by hand from WhatsApp Business, a few a day: WhatsApp bans numbers that send many messages to strangers.
 
-Data stays in `leadgen-data/`, never committed. `python3 -m leadgen status` shows how many companies passed each step.
+The scripts run in the shell, outside Claude's sandbox: they reach every company website and mail servers on port 25. Data stays in `leadgen-data/`, never committed. `python3 -m leadgen status` shows how many companies passed each step.
