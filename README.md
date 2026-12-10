@@ -64,10 +64,12 @@ claude --chrome
 2. **LinkedIn**, while the emails go out:
    - messages people who accepted an earlier connection request;
    - messages the company page if it has a Message button;
-   - sends a connection request with the LinkedIn note to the owner, a director or a partner (associé), at most 2 per company;
-   - skips the row if it cannot find the company or the person.
+   - sends a connection request with the LinkedIn note to the owner, a director or a partner (associé), at most 2 per company. It finds them on the company page, by the Registry director and partner names, or by a web search for their LinkedIn profile when LinkedIn limits searches;
+   - skips the row if it cannot find the person.
 3. **Sheet**: after the emails, sets Status (Email sent, LinkedIn sent, Both sent, or No contact when neither an email address nor a LinkedIn contact was found: `next` skips those rows), Company LinkedIn (found), and LinkedIn contact (who was invited; the next run uses it for follow-ups).
 4. **Report**: one table, one line per row, plus the follow-ups and the cells it changed.
+
+`/outreach connect 215,218,219` sends only the connection requests for those rows: no emails, follow-ups or page messages.
 
 It does not look for new companies or missing emails: `refill.sh` does that.
 
