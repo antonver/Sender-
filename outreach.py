@@ -1,6 +1,7 @@
 import argparse
 import csv
 import datetime
+import html
 import http.client
 import io
 import json
@@ -205,8 +206,8 @@ def find_replies(config, rows, days):
     found = []
     for message in inbox_messages(base, token, days):
         sender = (message.get("fromAddress") or "").strip().lower()
-        subject = message.get("subject") or ""
-        summary = message.get("summary") or ""
+        subject = html.unescape(message.get("subject") or "")
+        summary = html.unescape(message.get("summary") or "")
         if BOUNCE_SENDER.search(sender) or BOUNCE_SUBJECT.search(subject):
             kind = "bounce"
             number = next((by_address[address] for address in EMAIL_PATTERN.findall(summary.lower()) if address in by_address), None)
