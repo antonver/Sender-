@@ -74,9 +74,34 @@ def collect_from_sheet(arguments):
     print(f"{added} companies from {' and '.join(SOURCE_TABS)}, {left} left there.")
 
 
+def collect_listed(arguments):
+    taken_names, taken_sirens = taken_in_outreach(outreach.load_config())
+    known = {company["siren"] for company in read_jsonl(COMPANIES)}
+    added = 0
+    for siren in re.findall(r"\b\d{9}\b", pathlib.Path(arguments.sirens).read_text(encoding="utf-8")):
+        if siren in known or siren in taken_sirens:
+            print(f"{siren}: already collected or in the outreach sheet", flush=True)
+            continue
+        entry = registry.search_by_siren(siren)
+        if entry.get("siren") != siren:
+            print(f"{siren}: not found in the registry", flush=True)
+            continue
+        company = registry.company_from_entry(entry, arguments.segment)
+        if {company["name"].strip().lower(), company["full_name"].strip().lower()} & taken_names:
+            print(f"{siren} {company['name']}: already in the outreach sheet", flush=True)
+            continue
+        append_jsonl(COMPANIES, dict(company, pitch=arguments.pitch))
+        known.add(siren)
+        added += 1
+    print(f"{added} companies from {arguments.sirens}.")
+
+
 def collect_companies(arguments):
     if arguments.from_sheet:
         collect_from_sheet(arguments)
+        return
+    if arguments.sirens:
+        collect_listed(arguments)
         return
     collected = read_jsonl(COMPANIES)
     known = {company["siren"] for company in collected}
@@ -133,7 +158,7 @@ def enrich_company(company, known_url):
 
 
 def with_usability(record):
-    if not has_facts(record["facts"]):
+    if not has_facts(record["facts"]) and not record["company"].get("pitch"):
         return dict(record, usable=False, reason="no facts on the website")
     if not chosen_email(record)[0] and not record["mobile"]:
         return dict(record, usable=False, reason="no email and no mobile")
@@ -250,6 +275,7 @@ def letter_input(record):
         "website": record["website"]["url"],
         "pages": trimmed_pages(record["facts"]),
         "needs_whatsapp": bool(record.get("mobile")),
+        "pitch": company.get("pitch", ""),
     }
 
 
@@ -361,6 +387,9 @@ def main():
     companies = commands.add_parser("companies", help="collect companies from the public registry")
     companies.add_argument("--count", type=int, default=3000)
     companies.add_argument("--from-sheet", action="store_true", help="take them from the Clients and Lawyers tabs, Priority 3 to 1, instead of the registry")
+    companies.add_argument("--sirens", help="take the SIRENs listed in this file instead, for a campaign, with --segment and --pitch")
+    companies.add_argument("--segment", default="", help="with --sirens: the segment written in the sheet")
+    companies.add_argument("--pitch", default="", help="with --sirens: what the letters must say instead of the usual offer")
     companies.set_defaults(handler=collect_companies)
     enriching = commands.add_parser("enrich", help="find website, facts, director email and phones")
     enriching.add_argument("--target", type=int, default=1000)

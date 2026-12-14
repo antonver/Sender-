@@ -49,7 +49,7 @@ Skip this step when `$first` is `linkedin` or `connect`. A block that fails does
 
 ## 2. LinkedIn (browser)
 
-Message text for a row = its "Email body (FR, ready to paste)" cell from "Bonjour," down to the line before the signature line (the line that starts with the sender's name followed by ", Swiftwater"). Drop the signature line and everything after it, then add the first name shown on my LinkedIn profile as the last line. If a message or a note is over LinkedIn's limit, cut the least important sentences until it fits. Do not rewrite the rest.
+Message text for a row: write it fresh for each message, never copy the "Email body" cell, whose older texts retell the company. French, vouvoiement, at most 600 characters: "Bonjour" and the person's first name, one sentence on who we are, the idea as `.claude/skills/letters/SKILL.md` defines it (one agent doing one concrete task for one role there, picked from the row's Segment and Company, and its Website when those say too little), one sentence that our prices are very low because our company is not registered yet, one soft question for a 15-minute call, then the first name shown on my LinkedIn profile as the last line. Never retell what the company does, sells, where it works or when it was founded. For a row whose Segment is a campaign (such as Würth group), the idea is the one of its email. If a note is over LinkedIn's limit, cut the least important sentences until it fits.
 
 1. **Follow-ups.** Skip with `connect`. If the sheet has no "LinkedIn contact" column, add it after the last column, with that header in row 1. Then, for every row of the sheet that is yours and whose Status is not Replied or Not interested:
    - each person listed in its LinkedIn contact cell,

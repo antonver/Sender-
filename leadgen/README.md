@@ -120,6 +120,7 @@ Phone numbers come from the company's own pages only. `phone` is a landline (goo
 These steps need the outreach sheet's `config.json` and are not needed to find emails:
 
 - `python3 -m leadgen companies --from-sheet --count N` takes the companies from the sheet's Clients and Lawyers tabs instead of the registry: Priority 3, then 2, then 1, never 0, skipping those already in the Outreach tab.
+- `python3 -m leadgen companies --sirens list.txt --segment "Würth group" --pitch "<what the letters must say>"` takes the SIRENs of a file for a campaign: `/letters` writes their texts from the pitch instead of the usual offer.
 - `python3 -m leadgen batches` writes `leadgen-data/letters/batch-NNN.json` for usable companies.
 - `/letters <batch file>` (Claude Code skill in `.claude/skills/letters`) writes the LinkedIn note, the email and the WhatsApp text.
 - `python3 -m leadgen rows` checks the letters and writes `leadgen-data/rows/rows-NNN.json`; `python3 outreach.py add <rows file>` appends them to the sheet.

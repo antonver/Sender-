@@ -22,11 +22,11 @@ def problems_of(letter, needs_whatsapp):
         problems.append("linkedin_note must be 1 to 280 characters with at most one question mark")
     if " : " not in subject or len(subject) > 45 or re.search(r"\bIA\b|\d|\?", subject):
         problems.append('email_subject must be "<company> : <2 to 4 words>", at most 45 characters, no IA, no digit, no question mark')
-    if not 3 <= len(paragraphs) <= 4:
-        problems.append("email_paragraphs must have 3 or 4 paragraphs")
+    if len(paragraphs) != 3:
+        problems.append("email_paragraphs must have exactly 3 paragraphs")
     word_count = sum(len(WORDS.findall(paragraph)) for paragraph in paragraphs)
-    if not 110 <= word_count <= 175:
-        problems.append(f"email_paragraphs have {word_count} words, they must have 110 to 175")
+    if not 50 <= word_count <= 100:
+        problems.append(f"email_paragraphs have {word_count} words, they must have 50 to 100")
     texts = [note, subject, whatsapp] + list(paragraphs)
     if any(dash in text for text in texts for dash in DASHES):
         problems.append("no dash characters (— – or a spaced hyphen)")
