@@ -71,6 +71,8 @@ def request_json(url, payload=None, form=None, token=None):
             text = partial.partial.decode("utf-8", "replace")
     except http.client.IncompleteRead:
         raise RuntimeError(f"The answer from {url} was cut off. Check the connection and try again.")
+    except TimeoutError:
+        raise RuntimeError(f"No answer from {url} within 30 s. Check the connection and try again.")
     except urllib.error.URLError as error:
         raise RuntimeError(f"Cannot reach {url}: {error.reason}")
     if problem is None:
@@ -312,10 +314,13 @@ def send_emails(arguments):
 
         owners = {}
         for number, company in [(item[0], item[1]) for item in ready + no_email]:
-            answer = request_json(
-                config["sheet_script_url"],
-                payload={"secret": config["sheet_secret"], "action": "claim", "row": number, "company": company, "name": config["name"]},
-            )
+            try:
+                answer = request_json(
+                    config["sheet_script_url"],
+                    payload={"secret": config["sheet_secret"], "action": "claim", "row": number, "company": company, "name": config["name"]},
+                )
+            except RuntimeError as error:
+                answer = {"ok": False, "error": str(error)}
             if answer.get("ok"):
                 owners[number] = answer["owner"]
             else:
